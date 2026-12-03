@@ -701,6 +701,8 @@ class HybridReasoner:
         self._continuations = {}
         self._continuation_replayed = {}
         registry.invalidate()
+        if observer := getattr(self, "_progress_observer", None):
+            observer(graph)
 
     async def _try_certify(self, graph: ProofHypergraph) -> None:
         """Replay the candidate recipes when readiness changed; attach a certificate."""
@@ -735,6 +737,7 @@ class HybridReasoner:
             if result.is_certified:
                 graph.certificate = result.certificate
                 graph.witness = result.witness
+                graph.replay_inspections = result.inspections
                 graph.artifact = build_artifact(
                     self._statement, result, self._environment(result)
                 )
@@ -1381,6 +1384,7 @@ class HybridReasoner:
             dependencies=dependencies,
             closed=len(outcome.closed) if outcome is not None else 0,
             changed=len(outcome.changed) if outcome is not None else 0,
+            executed_command=outcome.command if outcome is not None else action.candidate.command,
         )
 
     def _dependencies(

@@ -109,6 +109,15 @@ class RuntimeWorker:
         self.current = (op_id, task)
 
     async def _run(self, op_id: str, operation: str, payload: dict[str, Any]) -> None:
+        def interrupted_evidence():
+            if operation != "prove":
+                return {}
+            diagnostics = getattr(self.backend, "progress_snapshot", lambda _: {})(payload)
+            snapshot = getattr(self.backend, "trial_snapshot", lambda: None)()
+            if snapshot is not None:
+                diagnostics["trial_observations"] = snapshot
+            return diagnostics
+
         try:
             getattr(self.backend, "begin_operation", lambda operation: None)(operation)
             if operation in ("prove", "admit_source") and "expected_checkpoint_sha256" in payload:
@@ -116,11 +125,7 @@ class RuntimeWorker:
             result = await getattr(self.backend, operation)(payload)
         except asyncio.CancelledError:
             self.current = None
-            diagnostics = {}
-            if operation == "prove":
-                snapshot = getattr(self.backend, "trial_snapshot", lambda: None)()
-                if snapshot is not None:
-                    diagnostics["trial_observations"] = snapshot
+            diagnostics = interrupted_evidence()
             await self.send("cancelled", op_id=op_id, status=self.backend.status(), **diagnostics)
             raise
         except BaseException as exc:  # noqa: BLE001 — reported to the API, the runtime stays up
@@ -128,11 +133,7 @@ class RuntimeWorker:
             category, detail = _failure(exc)
             if category == "internal":
                 logger.error("operation %s failed: %s", operation, traceback.format_exc())
-            diagnostics = {}
-            if operation == "prove":
-                snapshot = getattr(self.backend, "trial_snapshot", lambda: None)()
-                if snapshot is not None:
-                    diagnostics["trial_observations"] = snapshot
+            diagnostics = interrupted_evidence()
             await self.send("error", op_id=op_id, category=category, detail=detail[:2000], **diagnostics)
             return
         self.current = None

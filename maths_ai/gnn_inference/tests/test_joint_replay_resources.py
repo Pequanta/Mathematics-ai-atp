@@ -154,6 +154,15 @@ def test_replay_defers_siblings_assigned_through_a_later_obligation(continuation
     assert graph.is_solved()
     # Replay skips the assigned sibling's independent recipe and finishes w.
     assert graph.execution["replay_tactic_calls"] == (4 if continuation else 3)
+    from maths_ai.hybrid_reasoner.obligation_progress import capture_progress
+    progress = capture_progress(graph, "test-run/attempt-1")
+    replay = progress["replay"]
+    root = progress["applications"][0]
+    shared = root["children"][1]["goal"]
+    assert shared not in {step["goal"] for step in replay["steps"]}
+    inspection, = [item for item in replay["inspections"] if item["goal"] == shared]
+    assert inspection["status"] == "complete" and inspection["holes"] == []
+    assert inspection["universe_holes"] is False and inspection["after_steps"] == len(replay["steps"])
     scope = client.scopes[0]
     assert any(operation == "goal.inspect" and len(names) == 2
                for operation, names in scope.calls)

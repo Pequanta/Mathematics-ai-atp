@@ -76,7 +76,7 @@ def mcts_outcome(view: dict[str, Any]) -> AttemptOutcome:
     outcome = view.get("outcome")
     details = {
         key: view.get(key)
-        for key in ("outcome", "end_reason", "exception_category", "resource", "execution", "search", "timing", "nodes", "edges", "trial_observations")
+        for key in ("outcome", "end_reason", "exception_category", "resource", "execution", "search", "timing", "nodes", "edges", "trial_observations", "obligation_progress")
         if view.get(key) is not None
     }
     if outcome == "inadmissible":
@@ -118,6 +118,10 @@ class MctsFormalBackend:
         from maths_ai.hybrid_reasoner.trial_observations import unavailable
 
         return self.diagnostics.get("trial_observations") or unavailable()
+
+    def progress_snapshot(self):
+        return {key: self.diagnostics[key] for key in ("nodes", "edges", "obligation_progress")
+                if key in self.diagnostics}
 
     def resolve_model(self, deployment):
         provenance = self.service.supervisor.provenance or {}
@@ -198,6 +202,8 @@ class MctsFormalBackend:
             timeout_s=timeout_s,
         )
         try:
+            payload["progress_namespace"] = task.progress_namespace
+            payload["progress_directory"] = task.progress_directory
             view = await self._run("prove", payload, timeout_s)
         except AdmissionRejected as exc:
             reason = "environment-mismatch" if exc.category.startswith("environment:") else "invalid-input"

@@ -326,6 +326,7 @@ class ProofHyperedge:
     dependencies: List[ObligationKey] = field(default_factory=list)
     closed: int = 0
     changed: int = 0
+    executed_command: Optional[str] = None
 
     @property
     def log_mass(self) -> float:
@@ -387,6 +388,7 @@ class ProofHypergraph:
         # Proof evidence: set only by a kernel-certified replay.
         self.certificate: Optional[Any] = None
         self.witness: Tuple[Any, ...] = ()
+        self.replay_inspections = ()
         self.artifact: Optional[Any] = None
         # Counters for replay, retention and certification work.
         self.execution: Dict[str, Any] = {}
@@ -428,6 +430,7 @@ class ProofHypergraph:
         dependencies: Sequence[ObligationKey] = (),
         closed: int = 0,
         changed: int = 0,
+        executed_command: Optional[str] = None,
     ) -> ProofHyperedge:
         """Record the accepted attempt ``action`` from ``source_id`` with its children.
 
@@ -498,6 +501,7 @@ class ProofHypergraph:
             dependencies=list(dependencies),
             closed=closed,
             changed=changed,
+            executed_command=executed_command,
         )
         edge.status = self._derive_edge_status(edge)
         if edge.status == EdgeStatus.READY:

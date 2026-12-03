@@ -337,8 +337,10 @@ class RuntimeSupervisor:
                 if future is None or future.done():
                     continue
                 sink = self._diagnostics.get(message.get("op_id"))
-                if sink is not None and message.get("trial_observations") is not None:
-                    sink["trial_observations"] = message["trial_observations"]
+                if sink is not None:
+                    for key in ("trial_observations", "obligation_progress", "nodes", "edges"):
+                        if key in message:
+                            sink[key] = message[key]
                 kind = message["type"]
                 if kind == "result":
                     future.set_result(message["result"])

@@ -172,6 +172,7 @@ class ReplayContinuation:
     prefix: tuple[tuple[int, int], ...]
     anchor: int
     deferred: tuple[_Pending, ...] = ()
+    inspections: tuple = ()
 
 
 @dataclass
@@ -186,6 +187,7 @@ class ReplayResult:
     continuations: list[ReplayContinuation] = field(default_factory=list)
     resource_count: int = 0
     resources: list[ResourceDiagnostic] = field(default_factory=list)
+    inspections: tuple = ()
 
     @property
     def is_certified(self) -> bool:
@@ -252,10 +254,10 @@ class ReplayCoordinator:
         return await self._run(
             source, occurrence.lease, (head, *continuation.rest),
             continuation.witness, continuation.prefix, continuation.anchor, deadline,
-            deferred=continuation.deferred,
+            deferred=continuation.deferred, inspections=continuation.inspections,
         )
 
-    async def _run(self, source, lease, pending, witness, prefix, anchor, deadline, *, deferred=()):
+    async def _run(self, source, lease, pending, witness, prefix, anchor, deadline, *, deferred=(), inspections=()):
         if source is not self._memo_source or source.recipe_version != self._memo_version:
             # An ancestor that failed before widening may now have a usable
             # descendant recipe. Do not reuse that failed prefix across revisions.
@@ -269,11 +271,11 @@ class ReplayCoordinator:
         try:
             certified = await self._search(
                 lease, tuple(pending), tuple(witness), tuple(prefix), anchor,
-                deferred=deferred,
+                deferred=deferred, inspections=inspections,
             )
             if certified is not None:
                 result.status = ReplayStatus.CERTIFIED
-                result.certificate, result.witness = certified
+                result.certificate, result.witness, result.inspections = certified
         except PantographResourceError as exc:
             self._resource(ResourceDiagnostic.from_error(exc))
         except (_Stop, RetentionExceeded, TacticBudgetExhausted) as stop:
@@ -324,7 +326,7 @@ class ReplayCoordinator:
 
     async def _search(
         self, lease: Lease, pending, witness, prefix, anchor,
-        *, own: bool = False, deferred=(),
+        *, own: bool = False, deferred=(), inspections=(),
     ):
         """Replay ``pending`` from the state ``lease`` holds.
 
@@ -348,7 +350,9 @@ class ReplayCoordinator:
                         )
                         self._result.combinations += 1
                         return None
-            return await self._certify(lease, witness)
+                    inspections += ((item.key, status, len(witness)),)
+            certified = await self._certify(lease, witness)
+            return (*certified, inspections) if certified else None
         head, rest = pending[0], pending[1:]
         state = self.registry.state(lease)
         listed = {goal.goal_name for goal in state.goals}
@@ -358,6 +362,7 @@ class ReplayCoordinator:
                 # A shared assignment already discharged it; nothing to replay.
                 return await self._search(
                     lease, rest, witness, prefix, anchor, own=own, deferred=deferred,
+                    inspections=(*inspections, (head.key, status, len(witness))),
                 )
             known = {item.goal_name for item in (*rest, *deferred)}
             if (
@@ -367,7 +372,7 @@ class ReplayCoordinator:
             ):
                 return await self._search(
                     lease, rest, witness, prefix, anchor,
-                    own=own, deferred=(*deferred, head),
+                    own=own, deferred=(*deferred, head), inspections=inspections,
                 )
             self._conflict(head.node, None, "missing", f"{head.goal_name} is {status.status}")
             self._result.combinations += 1
@@ -388,7 +393,7 @@ class ReplayCoordinator:
             try:
                 certified, ran = await self._attempt(
                     lease, head, rest, step, witness, choice, anchor, explored,
-                    release_input=own and position == len(steps) - 1, deferred=deferred,
+                    release_input=own and position == len(steps) - 1, deferred=deferred, inspections=inspections,
                 )
             except PantographResourceError as exc:
                 self._resource(ResourceDiagnostic.from_error(exc))
@@ -412,14 +417,14 @@ class ReplayCoordinator:
             )
             self._anchors += 1
             self._result.continuations.append(
-                ReplayContinuation(occurrence, head.node, rest, witness, prefix, self._anchors, deferred)
+                ReplayContinuation(occurrence, head.node, rest, witness, prefix, self._anchors, deferred, inspections)
             )
         self._result.combinations += 1
         return None
 
     async def _attempt(
         self, lease, head, rest, step: RecipeStep, witness, choice, anchor, explored,
-        *, release_input: bool = False, deferred=(),
+        *, release_input: bool = False, deferred=(), inspections=(),
     ):
         try:
             arguments = rebind_arguments(
@@ -515,7 +520,7 @@ class ReplayCoordinator:
                 await self.registry.release(lease)
             certified = await self._search(
                 outcome.lease, (*children, *refreshed), (*witness, record), choice, anchor,
-                own=True, deferred=deferred,
+                own=True, deferred=deferred, inspections=inspections,
             )
             return certified, True
         finally:

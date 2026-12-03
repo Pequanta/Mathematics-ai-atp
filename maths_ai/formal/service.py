@@ -34,6 +34,7 @@ never from the request.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 from dataclasses import replace
@@ -44,6 +45,7 @@ from maths_ai.async_ownership import owned_thread
 
 from .admission import AdmissionRejected, AdmittedTask, admit_goal, admit_source, manifest_task
 from .artifacts import ArtifactError, ArtifactStore
+from .progress_artifacts import PAGES, pack_graph
 from .backends import AttemptOutcome
 from .canonical import object_ref, is_sha256_ref
 from .contract import (
@@ -395,6 +397,9 @@ class FormalService:
                     profile = self.registry.deployments[record.deployment_id].profiles[record.profile]
                     issued = True
                     selection = BackendSelection.model_validate(record.backend_selection or request.backend)
+                    if record.backend == "mcts-actor-critic":
+                        task = replace(task, progress_namespace=f"{run_id}/attempt-{attempt}",
+                                       progress_directory=str(self.artifacts.root.absolute()))
                     outcome = await backend.run(task, profile=profile, selection=selection,
                                                 max_steps=reserved, timeout_s=remaining)
                     if time.monotonic() >= deadline:
@@ -432,6 +437,8 @@ class FormalService:
                 if cleanup.done():
                     self._cleanup.pop(run_id, None)
         if issued and outcome.termination in ("cancelled", "deadline", "crash"):
+            if "obligation_progress" not in outcome.details:
+                outcome.details.update(getattr(backend, "progress_snapshot", lambda: {})())
             snapshot = getattr(backend, "trial_snapshot", lambda: None)()
             previous = outcome.details.get("trial_observations")
             if snapshot is not None and (previous is None or previous["coverage"]["capture"] == "unavailable"):
@@ -500,16 +507,41 @@ class FormalService:
             outcome = AttemptOutcome("crash", steps_used=outcome.steps_used, error="The backend supplied incomplete certification evidence.")
         exact = outcome.steps_used is not None
         charged = reserved if not exact else min(int(outcome.steps_used), reserved)
+        progress = pack_graph(outcome.details.pop("obligation_progress", None),
+                              self.artifacts, self.artifacts.max_bytes // 2)
+        paged = progress is not None and progress.get("encoding") == PAGES
+        replay_hash = None
+        if paged:
+            replay_hash = progress["replay_hash"]
+        elif progress is not None and progress["replay"] is not None:
+            replay_hash = object_ref(progress["replay"])
         certificate_hash = None
         if outcome.certified and outcome.certificate is not None:
             certificate_hash = self.artifacts.put_json({
                 **outcome.certificate,
+                **({"progress_replay_hash": replay_hash} if replay_hash is not None else {}),
                 "run_id": run_id,
                 "attempt": attempt,
                 "backend": record.backend,
                 "input_artifact_hash": record.input_artifact_hash,
                 "source_artifact_hash": record.source_artifact_hash,
                 "environment_hash": record.environment_hash,
+            })
+        if record.backend == "mcts-actor-critic" and record.input_artifact_hash:
+            capture = "unavailable" if progress is None else (
+                "partial" if outcome.termination in {"cancelled", "crash", "interrupted", "deadline"}
+                or outcome.details.get("outcome") in {"hard_timeout", "cooperative_deadline", "error"} else "complete")
+            if replay_hash is not None and certificate_hash is None:
+                if paged:
+                    progress = json.loads(b"".join(self.artifacts.get(key) for key in progress["parts"]))
+                progress = pack_graph({**progress, "replay": None}, self.artifacts, self.artifacts.max_bytes // 2)
+            outcome.details["obligation_progress_hash"] = self.artifacts.put_json({
+                "format": "maths-ai-mcts-obligation-progress-v1", "capture": capture,
+                "run_id": run_id, "attempt": attempt, "proof_id": record.request["proof_id"],
+                "declaration_id": record.request["formal_declaration_id"],
+                "environment_hash": record.environment_hash, "input_artifact_hash": record.input_artifact_hash,
+                "root_state_id": f"{run_id}/attempt-{attempt}/fs-1",
+                "certificate_hash": certificate_hash, "graph": progress,
             })
         details_hash = self.artifacts.put_json(outcome.details) if outcome.details else None
         termination = outcome.termination
