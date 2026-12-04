@@ -1,9 +1,11 @@
 services:
   frozen-gnn:
+    image: ${FROZEN_GNN_IMAGE:-mathematics-ai-atp-frozen:local}
     build:
       context: .
       dockerfile: docker/frozen-gnn/Dockerfile
       args:
+        SERVING_BASE: ${FROZEN_GNN_BASE:-mathematics-ai-atp-gnn:local}
         PROVIDER_REVISION: ${PROVIDER_REVISION:?set the candidate provider revision}
     init: true
     read_only: true
