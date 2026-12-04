@@ -87,7 +87,8 @@ def qualify():
     require(all(receipt[k] == v for k, v in expected.items()) and receipt["status"] == "verified"
             and cost["session"] == "fresh-native-compilation" and cost["sorry_detected"] is False
             and cost["axiom_audit"]["status"] == "passed", "independent source replay failed")
-    return dict(passed=True, source=source.decode(), capabilities=caps, request=request, admission=admission,
+    return dict(passed=True, source=source.decode(), capabilities=caps, environment_manifest=active,
+                request=request, admission=admission,
                 search=result, manifest=manifest, certificate=certificate, replay=receipt)
 
 
