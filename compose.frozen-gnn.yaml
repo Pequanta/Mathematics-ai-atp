@@ -1,0 +1,32 @@
+services:
+  frozen-gnn:
+    build:
+      context: .
+      dockerfile: docker/frozen-gnn/Dockerfile
+      args:
+        PROVIDER_REVISION: ${PROVIDER_REVISION:?set the candidate provider revision}
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - type: bind
+        source: ${MATHS_AI_GNN_BUNDLE:?set the absolute path to the frozen model}
+        target: /artifacts/mathlib_sexpr_gnn
+        read_only: true
+        bind: {create_host_path: false}
+      - frozen-state:/state
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=4).close()"]
+      interval: 5s
+      timeout: 6s
+      start_period: 900s
+      retries: 3
+networks:
+  default: {internal: true}
+volumes:
+  frozen-state:

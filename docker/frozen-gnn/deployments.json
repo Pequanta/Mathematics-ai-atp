@@ -1,0 +1,37 @@
+{
+  "format": "maths-ai-formal-deployments-v1",
+  "default": {
+    "deployment_id": "accepted-gnn-frozen",
+    "profile": "frozen-best-first"
+  },
+  "deployments": {
+    "accepted-gnn-frozen": {
+      "backend": "accepted-gnn",
+      "environment_id": "mathlib-4.10-rc1",
+      "inputs": [
+        "goal",
+        "source"
+      ],
+      "profiles": {
+        "frozen-best-first": {
+          "max_steps": 96,
+          "wall_clock_ms": 120000,
+          "backend_settings": {
+            "model_calls": 32,
+            "max_nodes": 64,
+            "max_depth": 16,
+            "top_k": 8
+          }
+        }
+      },
+      "verification": {
+        "max_steps": 128,
+        "wall_clock_ms": 30000
+      },
+      "model": {
+        "bundle_sha256": "ebc7620282838e7a0d26250ddbf159ec02c859700c17217d9a43db3ef4145107",
+        "tactic_model_artifact": "sha256:741de332ab456edb0168a5eb6be6db114390b1498feefe1aefd010075cb93b8c"
+      }
+    }
+  }
+}

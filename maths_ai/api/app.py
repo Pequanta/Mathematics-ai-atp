@@ -259,6 +259,8 @@ def create_app(
         if request.app.state.frozen is not None:
             state = request.app.state.frozen.readiness()
             backends[ACCEPTED_BACKEND] = {"ready": state["ready"], "error": state["error"], "profile": "frozen-best-first"}
+            if request.query_params.get("include_environment") == "1" and state["ready"]:
+                backends[ACCEPTED_BACKEND]["formal_environment"] = state["provenance"]["formal_environment"]
         ready_all = all(backend["ready"] for backend in backends.values())
         if not content:
             content = {"ready": ready_all, "error": backends[ACCEPTED_BACKEND]["error"]}
