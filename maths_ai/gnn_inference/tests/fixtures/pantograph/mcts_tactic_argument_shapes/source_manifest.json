@@ -7,6 +7,11 @@
       "sha256": "541fa10e9dac481a7e6c10e04cc122cd4a03c5eecead791264b4558140789e60"
     },
     {
+      "path": "maths_ai/gnn_inference/tests/test_mcts_owned_client.py",
+      "target_base_sha256": "29dde46b1b92eeefec34a8f408a87fe45ded5d63dbe2f67f281ee133362a2cf9",
+      "sha256": "0eded18eea6d1e5df0d286f7e313223da2f548e03fa8584f5b3dea61d7901ef7"
+    },
+    {
       "path": "maths_ai/gnn_inference/tests/test_mcts_tactic_validation.py",
       "target_base_sha256": "5deaeaed9a921aad7c150fbc5f58aafea54650d2677a2e612f5de9016cd2aaaa",
       "sha256": "c05ee78c91ef5dd3b83236f32af27e7ba9d5e7d4ce74e696d1eba0d38fbdceba"
