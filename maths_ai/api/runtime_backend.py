@@ -67,6 +67,33 @@ def formal_environment(env) -> dict[str, Any]:
     }
 
 
+def formal_environment_evidence(env):
+    """Expose reconstructible inputs without changing the formal hash recipe."""
+    import hashlib
+    import json
+    from maths_ai.gnn_inference.atp_lean_gnn.retrieval_artifacts import environment_component_variants
+
+    inputs = {}
+    for name in ("lean-toolchain", "lake-manifest.json"):
+        raw = (Path(env.source_root) / name).read_bytes()
+        inputs[name] = {"text": raw.decode("utf-8"), "sha256": "sha256:" + hashlib.sha256(raw).hexdigest()}
+    release = None
+    root = os.environ.get("MATHS_AI_MCTS_RELEASE_ROOT")
+    if root:
+        from maths_ai.formal.release_check import REPO, REVISION, VERSION, MANIFEST_SHA256
+
+        raw = (Path(root) / "release.json").read_bytes()
+        if hashlib.sha256(raw).hexdigest() != MANIFEST_SHA256:
+            raise ValueError("Environment evidence differs from the selected serving release.")
+        manifest = json.loads(raw)
+        release = {"repo": REPO, "revision": REVISION, "version": VERSION,
+                   "manifest_sha256": "sha256:" + MANIFEST_SHA256,
+                   "mathlib_expected_pin": manifest["client_companion"]["mathlib_expected_pin"]}
+    return {"format": "maths-ai-mcts-environment-evidence-v1", "inputs": inputs,
+            "components": environment_component_variants(env.source_root, env.pantograph_repl, env.imports),
+            "serving_release": release}
+
+
 class BackendError(RuntimeError):
     """An operation failed for a typed reason the API maps to a response."""
 
@@ -129,6 +156,9 @@ class LiveBackend:
                 "graph_representation": policy.graph_representation.to_dict(),
                 "environment": environment_identity(runtime.env),
                 "formal_environment": formal_environment(runtime.env),
+                # Additive evidence; it does not change the existing formal
+                # environment hash recipe or relabel historical certificates.
+                "formal_environment_evidence": formal_environment_evidence(runtime.env),
                 "workers": len(runtime.pool.active_workers),
                 "pln": runtime.pool.pln_identity,
                 "devices": [str(device) for device in runtime.plan.collection_devices],
@@ -155,7 +185,22 @@ class LiveBackend:
         self.runtime.use_search_settings(resolved.search_kwargs())
         return resolved
 
+    def validate_model(self, payload):
+        if "expected_checkpoint_sha256" not in payload:
+            return
+        from maths_ai.formal.model_identity import require_checkpoint
+        try:
+            require_checkpoint(payload["expected_checkpoint_sha256"], self.runtime.policy.checkpoint_sha256)
+        except ValueError as exc:
+            raise BackendError("environment:model-mismatch", str(exc)) from exc
+
+    def begin_operation(self, operation):
+        if operation == "prove":
+            self._proof_observers = []
+
     async def prove(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self.validate_model(payload)
+        self._proof_observers = []
         if payload.get("seed_spec") is not None:
             # A formal attempt: the seed was admitted by the formal service.
             from maths_ai.formal.admission import seed_from_spec
@@ -176,6 +221,10 @@ class LiveBackend:
             base_seed=payload["seed"], pass_index=0,
         )
         pool = self.runtime.pool
+        # Bind to the physical attempt, including workers retired during cleanup.
+        self._proof_observers = [worker.reasoner for worker in pool.active_workers]
+        for reasoner in self._proof_observers:
+            reasoner._trial_observations = None
         collected = await pool.collect_round(
             [item],
             timeout_s=float(payload["timeout_s"]),
@@ -189,12 +238,25 @@ class LiveBackend:
         view["input_identity"] = subset_identity([item])
         return view
 
+    def trial_snapshot(self):
+        from maths_ai.hybrid_reasoner.trial_observations import unavailable
+
+        snapshots = [reasoner.trial_snapshot() for reasoner in getattr(self, "_proof_observers", [])]
+        snapshots = [snapshot for snapshot in snapshots if snapshot is not None]
+        # A prove request has exactly one theorem and therefore one search owner.
+        if len(snapshots) != 1:
+            return unavailable()
+        snapshot = snapshots[0]
+        snapshot["coverage"].update(capture="partial", interrupted=True)
+        return snapshot
+
     async def admit_source(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Elaborate a source declaration's signature for the formal service.
 
         A dedicated REPL process from the workers' executable, Lake project and
         imports is used and retired; search sessions are not touched.
         """
+        self.validate_model(payload)
         from maths_ai.formal.admission import AdmissionRejected
         from maths_ai.formal.source_elaboration import elaborate_in_environment
 

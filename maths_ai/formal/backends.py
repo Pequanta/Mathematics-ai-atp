@@ -29,6 +29,7 @@ from maths_ai.hybrid_reasoner.tactic_budget import TacticAllowance
 
 from .admission import AdmissionRejected, AdmittedTask
 from .contract import ACCEPTED_BACKEND, MCTS_BACKEND
+from .model_identity import checkpoint_identity, require_checkpoint
 
 ACCEPTED_CERTIFICATE_FORMAT = "maths-ai-accepted-certificate-v1"
 MCTS_CERTIFICATE_FORMAT = "maths-ai-mcts-certificate-v1"
@@ -74,7 +75,7 @@ def mcts_outcome(view: dict[str, Any]) -> AttemptOutcome:
     outcome = view.get("outcome")
     details = {
         key: view.get(key)
-        for key in ("outcome", "end_reason", "exception_category", "resource", "search", "timing", "nodes", "edges")
+        for key in ("outcome", "end_reason", "exception_category", "resource", "execution", "search", "timing", "nodes", "edges", "trial_observations")
         if view.get(key) is not None
     }
     if outcome == "inadmissible":
@@ -107,8 +108,29 @@ class MctsFormalBackend:
     name = MCTS_BACKEND
     supports_universes = True
 
-    def __init__(self, service) -> None:
+    def __init__(self, service, *, expected_model=None) -> None:
         self.service = service
+        self.expected_model = expected_model
+        self.diagnostics = {}
+
+    def trial_snapshot(self):
+        from maths_ai.hybrid_reasoner.trial_observations import unavailable
+
+        return self.diagnostics.get("trial_observations") or unavailable()
+
+    def resolve_model(self, deployment):
+        provenance = self.service.supervisor.provenance or {}
+        actual = checkpoint_identity(provenance.get("checkpoint_sha256"))
+        expected = deployment.model.get("tactic_model_artifact")
+        if expected is not None:
+            require_checkpoint(expected, actual)
+        return {**deployment.model, "tactic_model_artifact": actual}
+
+    def validate_deployment(self, deployment, profile):
+        self.resolve_model(deployment)
+
+    def for_run(self, model):
+        return type(self)(self.service, expected_model=checkpoint_identity(model.get("tactic_model_artifact")))
 
     def environment_manifest(self) -> Optional[dict[str, Any]]:
         provenance = getattr(self.service.supervisor, "provenance", None) or {}
@@ -117,6 +139,10 @@ class MctsFormalBackend:
     def imports(self) -> list[str]:
         manifest = self.environment_manifest() or {}
         return list(manifest.get("imports") or [])
+
+    def environment_evidence(self):
+        provenance = self.service.supervisor.provenance or {}
+        return provenance.get("formal_environment_evidence")
 
     def ready(self) -> bool:
         return bool(self.service.readiness()["ready"])
@@ -132,13 +158,18 @@ class MctsFormalBackend:
     async def _run(self, operation: str, payload: dict[str, Any], timeout_s: float) -> dict[str, Any]:
         from maths_ai.api.service import DeadlineExceeded, InputRejected, ServiceError
 
+        if operation in ("prove", "admit_source") and self.expected_model is not None:
+            payload = {**payload, "expected_checkpoint_sha256": self.expected_model}
         try:
-            return await self.service.run_formal(operation, payload, timeout_s=timeout_s)
+            options = {"diagnostics": self.diagnostics} if operation == "prove" else {}
+            return await self.service.run_formal(operation, payload, timeout_s=timeout_s, **options)
         except InputRejected as exc:
             raise AdmissionRejected(exc.category, exc.detail) from exc
         except DeadlineExceeded as exc:
             raise TimeoutError(exc.detail) from exc
         except ServiceError as exc:
+            if exc.category == "environment:model-mismatch":
+                raise AdmissionRejected(exc.category, exc.detail) from exc
             raise BackendFailure(exc.category, exc.detail) from exc
 
     async def elaborate_source(self, payload: dict[str, Any], *, timeout_s: float) -> dict[str, Any]:
@@ -168,11 +199,14 @@ class MctsFormalBackend:
         try:
             view = await self._run("prove", payload, timeout_s)
         except AdmissionRejected as exc:
-            return AttemptOutcome("invalid-input", steps_used=0, error=exc.detail)
+            reason = "environment-mismatch" if exc.category.startswith("environment:") else "invalid-input"
+            return AttemptOutcome(reason, steps_used=0, error=f"{exc.category}: {exc.detail}")
         except TimeoutError as exc:
-            return AttemptOutcome("deadline", steps_used=None, error=str(exc))
+            return AttemptOutcome("deadline", steps_used=None, error=str(exc),
+                                  details={"trial_observations": self.trial_snapshot()})
         except BackendFailure as exc:
-            return AttemptOutcome("crash", steps_used=None, error=f"{exc.category}: {exc.detail}")
+            return AttemptOutcome("crash", steps_used=None, error=f"{exc.category}: {exc.detail}",
+                                  details={"trial_observations": self.trial_snapshot()})
         return mcts_outcome(view)
 
     async def verify(self, certificate: dict[str, Any], *, statement, max_steps: int, timeout_s: float) -> VerifyOutcome:
