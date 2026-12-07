@@ -8,6 +8,7 @@ import pytest
 from maths_ai.hybrid_reasoner.pantograph_model_sexpr import create_model_sexpr_client
 from pantograph_async import (
     MODEL_SEXP_VERSION,
+    PantographClient,
     PantographConfigurationError,
     PantographProtocolError,
     PantographStartupError,
@@ -154,9 +155,23 @@ def test_factory_startup_budget_includes_model_probe(setup, monkeypatch):
     )
 
     async def body():
-        with pytest.raises(PantographStartupError):
-            await create_model_sexpr_client(replace(env, server_start_timeout_s=1))
-        assert visited and visited[0].phase.value == "CLOSED"
+        # Launch the real child before starting the short probe deadline, so
+        # slow process startup cannot prevent this test from reaching the probe.
+        client = await PantographClient.create(
+            replace(env, imports=(*env.imports, "Mathlib"))
+        )
+
+        async def already_started(_env, *, observer):
+            return client
+
+        monkeypatch.setattr(PantographClient, "create", already_started)
+        try:
+            with pytest.raises(PantographStartupError, match="startup deadline expired"):
+                await create_model_sexpr_client(replace(env, server_start_timeout_s=0.05))
+            assert visited == [client]
+            assert client.phase.value == "CLOSED"
+        finally:
+            await client.aclose()
 
     run(body)
     assert_reaped(report)
