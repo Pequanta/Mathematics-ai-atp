@@ -58,6 +58,7 @@ from maths_ai.hybrid_reasoner.joint_inference import (
     HybridReasoner,
 )
 from maths_ai.hybrid_reasoner.proposal import ProposalSpec
+from maths_ai.hybrid_reasoner.trial_observations import render_proposal
 from maths_ai.lean_replay import LeanGoalSeed
 from pantograph_async import PantographStateError
 
@@ -248,6 +249,9 @@ class RLHybridReasoner(HybridReasoner):
         candidates: List[List[ProposedAction]] = [[] for _ in nodes]
         for position, index in enumerate(order):
             candidates[index] = proposed[position]
+            node = nodes[index]
+            if self._pending[node.id].unrenderable:
+                node.had_unrenderable_proposals = True
         return candidates
 
     def _predict_next_tactics_batch(
@@ -420,7 +424,7 @@ class RLHybridReasoner(HybridReasoner):
             probability=math.exp(tactic_logp),
             argument_refs=refs,
         )
-        if candidate.command is None:
+        if render_proposal(candidate) is None:
             return None, action
         proposal = ProposedAction(
             candidate=candidate,

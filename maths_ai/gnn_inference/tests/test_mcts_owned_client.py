@@ -21,6 +21,7 @@ from maths_ai.gnn_inference.atp_lean_gnn.policy_actions import LocalCandidatePro
 from maths_ai.lean_replay import seed_from_text
 from maths_ai.gnn_inference.atp_lean_gnn.graph import model_goal_to_dag
 from maths_ai.gnn_inference.atp_lean_gnn.pyg import build_vocab
+from maths_ai.gnn_inference.atp_lean_gnn.pln_rl_training import ObservationOutcome
 from maths_ai.gnn_inference.atp_lean_gnn.rl_reasoner import RLHybridReasoner
 from maths_ai.gnn_inference.atp_lean_gnn.search_harvest import extract_critic_samples
 from maths_ai.gnn_inference.tests.model_helpers import (
@@ -415,24 +416,38 @@ class SearchModeOwnershipTests(unittest.TestCase):
             self.assertEqual(graph.nodes[node_id].status, NodeStatus.OPEN)
             self.assertFalse(graph.nodes[node_id].exhausted)
 
-        # Accepted actions belong to the solved copy's edges (or the root's),
-        # and sampled-action multiplicity is kept per node.
+        # Accepted actions belong to the solved copy's edges (or the root's).
         solved_edges = set(graph.nodes[solved].outgoing_edge_ids)
         root_edges = set(graph.nodes[0].outgoing_edge_ids)
         self.assertLessEqual(result.accepted_edge_ids(), solved_edges | root_edges)
-        self.assertEqual(
-            sum(
-                o.action.multiplicity for o in result.observations if o.edge_id in solved_edges
-            ),
-            reasoner.top_k_tactics,
-        )
-        self.assertEqual(
-            sum(record.action.multiplicity for record in failed(result)),
-            reasoner.top_k_tactics * len(rejected),
-        )
-        fingerprint = str(reasoner.dag_featurize(graph.nodes[solved].goal)[1].graph_fingerprint)
-        for record in failed(result):
-            self.assertEqual(record.action.graph_fingerprint, fingerprint)
+
+        # A sampled bare `exact` is now rejected before dispatch. It still
+        # belongs to its proposing node and counts toward that node's draws,
+        # but has neither an accepted edge nor a Lean rejection.
+        invalid = [o for o in result.observations if o.outcome == ObservationOutcome.UNRENDERABLE]
+        self.assertTrue(any(o.node_id == solved for o in invalid))
+        for record in invalid:
+            self.assertEqual(record.action.tactic_id, TACTIC_VOCAB["exact"])
+            self.assertEqual(record.action.arguments, ())
+            self.assertIsNone(record.edge_id)
+        self.assertFalse(any(event[0] == "apply" and event[3] == "exact" for event in client.events))
+
+        # All three draws must remain attributed to each distinct node, even
+        # when their printed goals and graph fingerprints are identical.
+        self.assertEqual({o.node_id for o in result.observations}, set(executed))
+        for node_id in executed:
+            records = [o for o in result.observations if o.node_id == node_id]
+            self.assertEqual(sum(o.action.multiplicity for o in records), reasoner.top_k_tactics)
+            expected = ObservationOutcome.REJECTED if node_id in rejected else ObservationOutcome.ACCEPTED
+            dispatched = [o for o in records if o.outcome != ObservationOutcome.UNRENDERABLE]
+            self.assertTrue(dispatched)
+            fingerprint = str(reasoner.dag_featurize(graph.nodes[node_id].goal)[1].graph_fingerprint)
+            for record in records:
+                self.assertEqual(record.action.graph_fingerprint, fingerprint)
+            for record in dispatched:
+                self.assertEqual(record.outcome, expected)
+                if record.edge_id is not None:
+                    self.assertIn(record.edge_id, graph.nodes[node_id].outgoing_edge_ids)
         _assert_scoped_cleanly(self, client)
 
 
@@ -513,7 +528,10 @@ class BatchCompositionTests(unittest.TestCase):
             ),
             2,
         )
-        self.assertEqual([node_id for node_id, _ in reasoner.executed], [0])
+        # Validation can leave room for another root proposal round; none of
+        # those rounds may execute a depth-limited child.
+        self.assertEqual({node_id for node_id, _ in reasoner.executed}, {0})
+        self.assertEqual({event[1] for event in client.events if event[0] == "apply"}, {0})
         self.assertTrue(all(record.goal.expression == ROOT for record in failed(result)))
         _assert_scoped_cleanly(self, client)
 
@@ -669,7 +687,9 @@ class FailureInjectionTests(unittest.TestCase):
 
     def test_unknown_backup_counts_the_visit_without_numeric_evidence(self):
         client = _RecordingClient({0: ["A"]})
-        reasoner = _reasoner(client, **_puct(num_simulations=2, sim_batch_size=1))
+        # One root alternative leaves the second simulation available for
+        # the child visit instead of another root proposal round.
+        reasoner = _reasoner(client, top_k=1, **_puct(num_simulations=2, sim_batch_size=1))
         reasoner.unobservable = frozenset({"A"})
         result = asyncio.run(reasoner.prove(SEED, proposal=SAMPLE))
         root_edge = result.graph.edges[result.graph.nodes[0].outgoing_edge_ids[0]]
