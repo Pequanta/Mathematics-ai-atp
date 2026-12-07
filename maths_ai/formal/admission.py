@@ -63,6 +63,8 @@ class AdmittedTask:
     source_artifact_hash: str
     source_origin: str
     display_goal: str
+    progress_namespace: str | None = None
+    progress_directory: str | None = None
 
 
 def seed_from_spec(spec: dict[str, Any]):

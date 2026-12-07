@@ -1,0 +1,85 @@
+{
+  "target_base_commit": "3b1a91ae4150425f2c99d731d0511d803f2d57e0",
+  "sources": [
+    {
+      "path": "maths_ai/api/runtime_backend.py",
+      "target_base_sha256": "2cf85e719f7f7f7e563c9088321220cff2c1e952c7d88d2b3f0b0a8cd21f4e5d",
+      "sha256": "8a7bea2f44159fe8b3ff1afe104881ec87349999ee0da0f1c4a5fd317e4c01b0"
+    },
+    {
+      "path": "maths_ai/api/runtime_supervisor.py",
+      "target_base_sha256": "8068e8454be30b7b6ef6d5a8fa68203c28c42ff8fa1c1d621302330f2eafb76d",
+      "sha256": "a1c065a4351733ea8956674b6dcc74be5a0bab47e9b62de309d7f0966fe9ece5"
+    },
+    {
+      "path": "maths_ai/api/runtime_worker.py",
+      "target_base_sha256": "d4cb5751b06ded14ccaab77061cb1fa3db22c14d44ae8b785354f2c148ed5d91",
+      "sha256": "8c7d5a2f255ebd90a33bc2231eff480a8f24f7ddd01db3feae984c11f682eb19"
+    },
+    {
+      "path": "maths_ai/formal/admission.py",
+      "target_base_sha256": "9d5055a5341b3b6af5da983a485b9c059364d33631dafa862364851db6c4babe",
+      "sha256": "9429265859fc96a83b44780d2b2ed699ba96f9dfd3d563e49ef19ecd88f96a98"
+    },
+    {
+      "path": "maths_ai/formal/backends.py",
+      "target_base_sha256": "0c718c5be903468cd965369e63f2e623b9159ddddd082a1a70828c58bc7e8c46",
+      "sha256": "c051b26d38c27a74a215feb74b3330e182c5c535d6d6fb9c7eeaf72fca7a9eb7"
+    },
+    {
+      "path": "maths_ai/formal/progress_artifacts.py",
+      "target_base_sha256": null,
+      "sha256": "6152676d6fb22ead480da8517bb67e32fe06917cd761e29ad6b6a1bcb2594765"
+    },
+    {
+      "path": "maths_ai/formal/service.py",
+      "target_base_sha256": "9d7f4d4880acff07ccb8d8b50c3e6ace6bd8cfe82a4c7e07e6a6cfc7f3d4f91b",
+      "sha256": "bb5f45839b2a318382f32bbac3f43e5bbf2edd8fa1222b12aebbc74da0abb43c"
+    },
+    {
+      "path": "maths_ai/formal/tests/progress_fixture.py",
+      "target_base_sha256": null,
+      "sha256": "39895e1fb9ccf8eff88abfe9f2d7f345a1e5e4c9e86873aaa351b58b5ec36b9f"
+    },
+    {
+      "path": "maths_ai/gnn_inference/tests/test_joint_replay_resources.py",
+      "target_base_sha256": "2b5fa32a4c7d96affe63c6a43fe153d0bf3c2c945f0de68365b57a84c9c5e2e8",
+      "sha256": "94d9ead5b9727b50ed5e4b9c152ae4ed3556d8dfddf138ad3c49a007b411dd04"
+    },
+    {
+      "path": "maths_ai/gnn_inference/tests/test_obligation_progress.py",
+      "target_base_sha256": null,
+      "sha256": "cb85a3810d29cebad9bcb1e01cfd3d256d355121cc2fe6e734fbf9456a348c0b"
+    },
+    {
+      "path": "maths_ai/gnn_inference/tests/test_owned_client_migration.py",
+      "target_base_sha256": "c45ceed435e8a23248b52a4b3c814636e0c142fa45b6d3714f974433c2d923ba",
+      "sha256": "52302d023de6cd663e7afab19fc23cdacc1bb647e60d2803ea8eb211553ed337"
+    },
+    {
+      "path": "maths_ai/gnn_inference/tests/test_proof_replay_live.py",
+      "target_base_sha256": "0510cd3b6506b46dcbc1ad550f1c3bc3c8e70b051ecdc4a1f774a9ea0eb8c693",
+      "sha256": "5942381f53377e3bf628e640bcdcbc3c0247f5bc47aee92233e8f18640112937"
+    },
+    {
+      "path": "maths_ai/hybrid_reasoner/hypergraph.py",
+      "target_base_sha256": "8d331888f845c482707e269cdc8da7072e568b39f2852e9cc3b22fd592f33fc5",
+      "sha256": "3413bbcb35ddf52867975ddedb2a498288bac85fecfc4aaf61abaa2411a98e07"
+    },
+    {
+      "path": "maths_ai/hybrid_reasoner/joint_inference.py",
+      "target_base_sha256": "bd508690b1a25b60da3d9abf245da35293a42b222b397e538afe3eef60bf8ae0",
+      "sha256": "47223591e996acc0dd896d1d986de9f2841400c56c361b560d6b8dbc4ea309cf"
+    },
+    {
+      "path": "maths_ai/hybrid_reasoner/obligation_progress.py",
+      "target_base_sha256": null,
+      "sha256": "23682e6b2587e54903c0779aebe6e067649f70bef46696a5589e343248f5f113"
+    },
+    {
+      "path": "maths_ai/hybrid_reasoner/proof_replay.py",
+      "target_base_sha256": "9f3b0952ecb2c42f339cdbc5c45a4ff3f82adf08ec6095ceccfa2f3d7471f0b1",
+      "sha256": "b906709a3957d6c946167d627239d559f6f1e89998458d257d55b7d495d2d1b9"
+    }
+  ]
+}

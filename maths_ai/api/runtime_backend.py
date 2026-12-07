@@ -197,6 +197,7 @@ class LiveBackend:
     def begin_operation(self, operation):
         if operation == "prove":
             self._proof_observers = []
+            self._progress_graph = None
 
     async def prove(self, payload: dict[str, Any]) -> dict[str, Any]:
         self.validate_model(payload)
@@ -223,20 +224,44 @@ class LiveBackend:
         pool = self.runtime.pool
         # Bind to the physical attempt, including workers retired during cleanup.
         self._proof_observers = [worker.reasoner for worker in pool.active_workers]
+        self._progress_graph = None
+        namespace = payload.get("progress_namespace")
+        def retain_graph(graph):
+            self._progress_graph = graph
         for reasoner in self._proof_observers:
             reasoner._trial_observations = None
-        collected = await pool.collect_round(
-            [item],
-            timeout_s=float(payload["timeout_s"]),
-            proposals=[proposal],
-            model_generation=self.runtime.model_generation,
-        )
+            reasoner._progress_observer = retain_graph if namespace else None
+        try:
+            collected = await pool.collect_round(
+                [item],
+                timeout_s=float(payload["timeout_s"]),
+                proposals=[proposal],
+                model_generation=self.runtime.model_generation,
+            )
+        finally:
+            for reasoner in self._proof_observers:
+                reasoner._progress_observer = None
         (record,) = collected.records
         view = record_view(record, proposal=proposal)
+        if namespace:
+            if record.result is not None and getattr(record.result, "graph", None) is not None:
+                self._progress_graph = record.result.graph
+            view.update(self.progress_snapshot(payload))
         view["search_settings"] = profile.search_kwargs()
         view["pln_runtime"] = self.runtime.pool.pln_identity
         view["input_identity"] = subset_identity([item])
         return view
+
+    def progress_snapshot(self, payload):
+        from maths_ai.formal.artifacts import ArtifactStore
+        from maths_ai.formal.progress_artifacts import progress_snapshot
+
+        graph = getattr(self, "_progress_graph", None)
+        if graph is None or not payload.get("progress_namespace"):
+            return {}
+        self._progress_graph = None
+        store = ArtifactStore(Path(payload["progress_directory"]))
+        return progress_snapshot(graph, payload["progress_namespace"], store, self.config.limits.max_message_bytes // 8)
 
     def trial_snapshot(self):
         from maths_ai.hybrid_reasoner.trial_observations import unavailable

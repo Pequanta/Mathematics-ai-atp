@@ -134,6 +134,8 @@ def test_a_sibling_solved_by_a_shared_assignment_needs_no_step(live_env):
         result = await combine(explorer)
         assert result.status is ReplayStatus.CERTIFIED
         assert [step.command for step in result.witness] == ["constructor", "rfl"]
+        key, status, after = next(row for row in result.inspections if row[0].slot == 1)
+        assert key.attempt == result.witness[0].attempt and status.is_complete and after == 2
         await explorer.registry.close()
 
     scoped(live_env, body)
