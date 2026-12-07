@@ -17,9 +17,19 @@
       "sha256": "7b66c3d26a871d6a6bd3faa2e77bf826a0f075d9b3b9410bb5687e9fee227497"
     },
     {
+      "path": "maths_ai/gnn_inference/tests/pantograph_fake.py",
+      "target_base_sha256": "fe424eae304b10e6cac395ad431797aca17a9fc97e429385d463232b2f9edda4",
+      "sha256": "5f3749f67f9a0d9a8813f01ec6dca3658c79065d0fa00e9e86429be7b25f326b"
+    },
+    {
       "path": "maths_ai/gnn_inference/tests/test_owned_client_migration.py",
       "target_base_sha256": "e35c9e2f0c597ef2ba1af520e2ea028e404c06478abecaab3cf49d41b8460924",
       "sha256": "a86a663c17150262051e39787b71ce2cf2feef073a9562039285892e7e0e9e9e"
+    },
+    {
+      "path": "maths_ai/gnn_inference/tests/test_pantograph_model_sexpr.py",
+      "target_base_sha256": "01a051f77ff8ead1b9db84167788b1c011d9c1f96a8a451173663b1afd6b93a4",
+      "sha256": "af78171ca1b92eb76d2e5fbdd80f6645f8e836707038bc5554dd2fd77d4122cd"
     }
   ]
 }
