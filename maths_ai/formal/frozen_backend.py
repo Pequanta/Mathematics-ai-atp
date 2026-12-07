@@ -24,7 +24,8 @@ class FrozenFormalBackend(MctsFormalBackend):
             view = await self._run("prove", {"manifest": task.manifest, "settings": dict(profile.backend_settings),
                                            "max_steps": max_steps}, timeout_s)
         except AdmissionRejected as exc:
-            return AttemptOutcome("invalid-input", steps_used=0, error=str(exc))
+            reason = "environment-mismatch" if exc.category.startswith("environment:") else "invalid-input"
+            return AttemptOutcome(reason, steps_used=0, error=str(exc))
         return AttemptOutcome(**{key: value for key, value in view.items() if key in AttemptOutcome.__dataclass_fields__})
 
     async def verify(self, certificate, *, statement, max_steps, timeout_s):

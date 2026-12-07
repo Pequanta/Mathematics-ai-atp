@@ -20,6 +20,8 @@ from maths_ai.gnn_inference.atp_lean_gnn.proof_verification import LeanProofVeri
 from maths_ai.gnn_inference.atp_lean_gnn.retrieval_artifacts import environment_components, without_repl, file_hash
 from maths_ai.hybrid_reasoner.tactic_budget import TacticAllowance, TacticBudgetExhausted
 from .admission import AdmissionRejected, target_unit_signature
+from .lean_imports import import_closure_digests
+from .model_identity import require_checkpoint
 from .source_elaboration import _local_record
 from .source_units import source_units
 
@@ -77,13 +79,15 @@ class FrozenRuntime:
 
     def environment(self):
         native = environment_binding(self.paths["source_root"], self.paths["pantograph_root"], imports=self.imports)
-        lean, _ = lean_environment(str(self.paths["source_root"]), str(self.paths["pantograph_root"]))
+        lean, env = lean_environment(str(self.paths["source_root"]), str(self.paths["pantograph_root"]))
         library = without_repl(environment_components(self.paths["source_root"], lean, self.imports))
+        library["import_closure_sha256"] = import_closure_digests(lean, self.imports, env=env,
+            cwd=self.paths["source_root"], timeout=60)
         root = Path(__file__).resolve().parents[1]
         modules = [root / "accepted_gnn" / (name + ".py") for name in
                    ("flat_policy", "flat_actions", "best_first", "live_state")]
         modules += [root / "formal" / (name + ".py") for name in
-                    ("frozen_runtime", "frozen_backend", "source_units", "source_elaboration", "admission")]
+                    ("frozen_runtime", "frozen_backend", "lean_imports", "source_units", "source_elaboration", "admission")]
         modules += [root / "gnn_inference/atp_lean_gnn" / (name + ".py") for name in
                     ("native_session", "proof_tasks", "proof_verification", "model_graph", "model_factory",
                      "training", "joint_loader", "joint_source_decoder", "retrieval_artifacts")]
@@ -100,8 +104,20 @@ class FrozenRuntime:
             if not (await session.step(root, "exact h")).closed:
                 raise RuntimeError("frozen native preflight did not close")
         return {"formal_environment": self._environment, "backend": "accepted-gnn", "profile": PROFILE,
+                "checkpoint_sha256": self.checkpoint_sha256,
                 "bundle_sha256": file_hash(self.paths["bundle"] / "bundle.json"), "device": self.device,
                 "baseline": "1315dca67529590e8729b65e27308490951afae9"}
+
+    @property
+    def checkpoint_sha256(self):
+        # The loader verifies every declared file before constructing the in-memory policy.
+        return self.policy.system.artifact.manifest["files"]["policy/model.safetensors"]
+
+    def validate_model(self, payload):
+        try:
+            require_checkpoint(payload["expected_checkpoint_sha256"], self.checkpoint_sha256)
+        except ValueError as exc:
+            raise AdmissionRejected("environment:model-mismatch", str(exc)) from exc
 
     def status(self):
         return {"workers": int(self.policy is not None), "usable_workers": int(self.policy is not None)}

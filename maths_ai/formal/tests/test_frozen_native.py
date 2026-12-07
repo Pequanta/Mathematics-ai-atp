@@ -186,3 +186,40 @@ def test_source_parser_activates_notation_without_executing_proof_or_later_code(
         checked = await LeanProofVerifier(source_root=root, imports=["Init"], prefix=prefix).verify(header, ["trivial"], timeout=15)
         assert checked["status"] == "passed", checked
     asyncio.run(scenario())
+
+
+def test_frozen_provenance_binds_the_executing_workers_policy(tmp_path, monkeypatch):
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+    from maths_ai.formal.admission import AdmissionRejected
+    from maths_ai.formal.frozen_backend import FrozenFormalBackend
+    from maths_ai.formal.frozen_runtime import FrozenRuntime, LiveJointPolicy
+
+    config = tmp_path / "runtime.json"
+    config.write_text(json.dumps(dict(bundle=".", source_root=".", pantograph_root=".", imports=["Init"], device="cpu")))
+    (tmp_path / "bundle.json").write_text("{}")
+    runtime = FrozenRuntime(SimpleNamespace(rl_config=config))
+    digest = "a" * 64
+    files = {"policy/model.safetensors": digest}
+    policy = SimpleNamespace(system=SimpleNamespace(artifact=SimpleNamespace(manifest={"files": files})))
+    monkeypatch.setattr(LiveJointPolicy, "from_bundle", lambda *args, **kwargs: policy)
+    monkeypatch.setattr(runtime, "environment", lambda: {"backend": "accepted-gnn"})
+    @asynccontextmanager
+    async def session():
+        async def start(header):
+            return object()
+        async def step(root, tactic):
+            return SimpleNamespace(closed=True)
+        yield SimpleNamespace(start_declaration=start, step=step)
+    monkeypatch.setattr(runtime, "session", session)
+    provenance = asyncio.run(runtime.start())
+    backend = FrozenFormalBackend(SimpleNamespace(supervisor=SimpleNamespace(provenance=provenance)))
+    deployment = SimpleNamespace(model={"bundle_sha256": provenance["bundle_sha256"]})
+    resolved = backend.resolve_model(deployment)
+    expected = backend.for_run(resolved).expected_model
+    assert expected == "sha256:" + digest
+    runtime.validate_model({"expected_checkpoint_sha256": expected})
+    files["policy/model.safetensors"] = "b" * 64
+    with pytest.raises(AdmissionRejected) as error:
+        runtime.validate_model({"expected_checkpoint_sha256": expected})
+    assert error.value.category == "environment:model-mismatch"

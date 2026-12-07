@@ -506,6 +506,7 @@ def test_port_sources_match_the_recorded_lineage_and_current_adaptations():
         ('mcts_tactic_argument_validation', '4ab0dcf83642e2b74657faf532d2c777f9149116'),
         ('mcts_tactic_argument_shapes', 'c3a3b7e7f68dd3bf5db36d03cb304416855f6448'),
         ('mcts_obligation_progress', '3b1a91ae4150425f2c99d731d0511d803f2d57e0'),
+        ('managed_frozen_gnn_source', '3bdad6b84dfeaa6e34a97b583f8adaaa8f6c5f77'),
     ):
         adaptation = json.loads(
             (WIDENING_MANIFEST.parent.parent / stage / "source_manifest.json").read_text()

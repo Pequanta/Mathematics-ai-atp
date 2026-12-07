@@ -1,0 +1,70 @@
+{
+  "target_base_commit": "3bdad6b84dfeaa6e34a97b583f8adaaa8f6c5f77",
+  "sources": [
+    {
+      "path": "compose.frozen-gnn.yaml",
+      "target_base_sha256": null,
+      "sha256": "19c2f7f0f00e7e9d667eaacbe69b9969b68191c5f6b6cb5ddb4eb54fb845a4c3"
+    },
+    {
+      "path": "docker/frozen-gnn/Dockerfile",
+      "target_base_sha256": null,
+      "sha256": "c832345ffa089f12fbab7e7d49dd93eed47afb72ecce23fe14429f211d4a9d8c"
+    },
+    {
+      "path": "docker/frozen-gnn/deployments.json",
+      "target_base_sha256": null,
+      "sha256": "28e7fa64209f0c24828fa8edfb5ccf20a19bccb67fa17d5f1b8fe1ed78d2d83c"
+    },
+    {
+      "path": "docker/frozen-gnn/qualify.py",
+      "target_base_sha256": null,
+      "sha256": "d8eb2e67695bd79efe28073132064fa39d617ef2acf70f1e3438e664db35b15d"
+    },
+    {
+      "path": "docker/frozen-gnn/runtime.json",
+      "target_base_sha256": null,
+      "sha256": "d1ee0635fbc05273ea47b5bcc0536fcb12f96bcf2f4433c4c38aa09282be7350"
+    },
+    {
+      "path": "docker/frozen-gnn/service.json",
+      "target_base_sha256": null,
+      "sha256": "935d8192453b4116913e36106b809a7bfb0fcbf3a62eb324f58e9b86e0bb0f13"
+    },
+    {
+      "path": "maths_ai/api/app.py",
+      "target_base_sha256": "3b6a2a444302df12e73ab0467b7fe0ae23cccca86478415009c79db1095d1d6f",
+      "sha256": "bb6d96e9edca2b0aa0a8a8b4445ad50055fc2ae58753ac9f493c1c8e71ebf6c7"
+    },
+    {
+      "path": "maths_ai/formal/frozen_backend.py",
+      "target_base_sha256": "ee5d1bbe38a0619af55ec5aab0033040762ae05ea6dec0c899259943bf6d2efa",
+      "sha256": "8a415988d8a0bd27dd0478d8e0d7062dbf365ce58617a93e9884ce12f6796294"
+    },
+    {
+      "path": "maths_ai/formal/frozen_runtime.py",
+      "target_base_sha256": "95f4580790d1c0216b2e51809098e1b14298d2f71f36e434aa3862ac1d7f70fc",
+      "sha256": "2309cdaefbccef2529ce242b44b680415d3d661656789152684cc853af4c04e8"
+    },
+    {
+      "path": "maths_ai/formal/lean_imports.py",
+      "target_base_sha256": null,
+      "sha256": "18a49f4f2cf1ecb2fdaf70c6491456554b51f3cbe2981555b93650e89f47f3ae"
+    },
+    {
+      "path": "maths_ai/formal/tests/test_frozen_native.py",
+      "target_base_sha256": "2bbd9d6895b28e203f308fa156229ff8717067c1b492253038177b3f887cdc34",
+      "sha256": "cc64b0ccb42793e73ff859eda3f5035cb31fb82f8a0140481829a0f6cd593fa9"
+    },
+    {
+      "path": "maths_ai/formal/tests/test_frozen_qualification.py",
+      "target_base_sha256": null,
+      "sha256": "a12ff516f609ea14523e909fcaf8c3ea740c9e8ebc9deb49940bd84d85767d4f"
+    },
+    {
+      "path": "maths_ai/gnn_inference/tests/test_owned_client_migration.py",
+      "target_base_sha256": "52302d023de6cd663e7afab19fc23cdacc1bb647e60d2803ea8eb211553ed337",
+      "sha256": "ae61233824a5b93899d429b7e14dfd1dbaedc6be91d70550aae5249eb7a84620"
+    }
+  ]
+}

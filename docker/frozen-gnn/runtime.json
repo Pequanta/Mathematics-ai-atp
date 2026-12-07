@@ -1,0 +1,10 @@
+{
+  "bundle": "/artifacts/mathlib_sexpr_gnn",
+  "source_root": "/opt/atp/native/mathlib",
+  "pantograph_root": "/opt/atp/native/pantograph",
+  "imports": [
+    "Init",
+    "Mathlib"
+  ],
+  "device": "cpu"
+}
