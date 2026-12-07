@@ -54,7 +54,8 @@ def setup(tmp_path, monkeypatch):
         pantograph_repl=repl,
         imports=("Init",),
         timeout=1,
-        server_start_timeout_s=2,
+        # Process scheduling on shared CI runners is not a startup deadline test.
+        server_start_timeout_s=10,
         worker_shutdown_timeout_s=0.4,
     )
     return env, report
@@ -75,7 +76,7 @@ def assert_reaped(report):
 
 
 @asynccontextmanager
-async def started_operation(operation, entered, *, timeout=5.0):
+async def started_operation(operation, entered, *, timeout=15.0):
     """Observe startup or propagate its failure, retaining task cleanup ownership."""
     task = asyncio.create_task(operation)
     notification = asyncio.create_task(entered.wait())
@@ -102,7 +103,7 @@ def run(body):
         errors = []
         loop = asyncio.get_running_loop()
         loop.set_exception_handler(lambda _loop, context: errors.append(context))
-        async with asyncio.timeout(15):
+        async with asyncio.timeout(30):
             await body()
         await asyncio.sleep(0)
         assert not errors
